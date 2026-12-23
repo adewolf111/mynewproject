@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.DS_Store
+backend/storage/uploads/*
+backend/storage/outputs/*
+!backend/storage/uploads/.gitkeep
+!backend/storage/outputs/.gitkeep
+backend/storage/db.json
+npm-debug.log*
+
+backend/samples/

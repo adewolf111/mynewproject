@@ -1,0 +1,86 @@
+#!/bin/bash
+# Boot script: install Node 20 + nginx, fetch the app from S3, build, run.
+# Logs: /var/log/cloud-init-output.log
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+apt-get update
+apt-get install -y curl unzip nginx ca-certificates
+curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+apt-get install -y nodejs
+snap install aws-cli --classic
+
+# --- fetch code -------------------------------------------------------------
+useradd --system --create-home --shell /usr/sbin/nologin app || true
+mkdir -p /opt/app
+/snap/bin/aws s3 cp "s3://${bucket}/${key}" /tmp/app.zip --region "${region}"
+unzip -oq /tmp/app.zip -d /opt/app
+rm -f /tmp/app.zip
+
+# --- backend ----------------------------------------------------------------
+cd /opt/app/backend
+npm ci --omit=dev
+mkdir -p storage/uploads storage/outputs
+cat > .env <<EOF
+PORT=5000
+CORS_ORIGIN=http://localhost
+MAX_FILE_SIZE_MB=${max_file_size_mb}
+MAX_FILES_PER_UPLOAD=${max_files}
+EOF
+
+# --- frontend ---------------------------------------------------------------
+cd /opt/app/frontend
+npm ci
+npm run build
+mkdir -p /var/www/app
+cp -r dist/* /var/www/app/
+
+chown -R app:app /opt/app
+
+# --- systemd service --------------------------------------------------------
+cat > /etc/systemd/system/upload-api.service <<'EOF'
+[Unit]
+Description=upload-documentapp API
+After=network.target
+
+[Service]
+User=app
+WorkingDirectory=/opt/app/backend
+ExecStart=/usr/bin/node server.js
+Restart=always
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable --now upload-api
+
+# --- nginx: SPA + /api reverse proxy (same origin, so no CORS needed) --------
+cat > /etc/nginx/sites-available/app <<'EOF'
+server {
+    listen 80 default_server;
+    server_name _;
+    client_max_body_size ${nginx_body_limit}m;
+
+    root /var/www/app;
+    index index.html;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;
+        proxy_request_buffering off;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+EOF
+ln -sf /etc/nginx/sites-available/app /etc/nginx/sites-enabled/app
+rm -f /etc/nginx/sites-enabled/default
+nginx -t
+systemctl restart nginx

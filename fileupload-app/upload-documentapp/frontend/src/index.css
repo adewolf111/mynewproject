@@ -1,0 +1,59 @@
+/*
+ * Load order matters.
+ *
+ * 1. Bootstrap first  — its Reboot is the only CSS reset in the app.
+ * 2. Bootstrap Icons  — the icon font used throughout.
+ * 3. Tailwind layers  — utilities come last so they win the cascade, and they
+ *    are emitted under `#root` (important: '#root') so they also outrank
+ *    Bootstrap on the class names the two frameworks share.
+ */
+@import 'bootstrap/dist/css/bootstrap.min.css';
+@import 'bootstrap-icons/font/bootstrap-icons.css';
+
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --app-bg: #f6f8fc;
+  --app-border: #e4e8f0;
+}
+
+body {
+  background: var(--app-bg);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  color: #1f2430;
+}
+
+/* Bootstrap component overrides, kept together so they are easy to find. */
+.btn { font-weight: 500; }
+.card { border-color: var(--app-border); }
+.form-control:focus,
+.form-select:focus {
+  border-color: #8eb6ff;
+  box-shadow: 0 0 0 .2rem rgba(51, 102, 242, .15);
+}
+
+/* Drag-and-drop affordances */
+.dropzone {
+  border: 2px dashed #c3cdde;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.dropzone--active {
+  border-color: #3366f2;
+  background-color: #eef4ff;
+}
+
+.page-chip { cursor: grab; user-select: none; }
+.page-chip--dragging { opacity: .4; }
+.page-chip--over { outline: 2px solid #3366f2; outline-offset: 2px; }
+
+/* The checkerboard behind transparent images in the preview/editor */
+.transparency-grid {
+  background-image:
+    linear-gradient(45deg, #e9edf5 25%, transparent 25%),
+    linear-gradient(-45deg, #e9edf5 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e9edf5 75%),
+    linear-gradient(-45deg, transparent 75%, #e9edf5 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
